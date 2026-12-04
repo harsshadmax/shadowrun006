@@ -159,7 +159,8 @@ class Gateway:
             original = (self.workspace / path).read_text(encoding="utf-8")
         diff = "".join(unified_diff(original.splitlines(keepends=True), args["content"].splitlines(keepends=True),
                                     fromfile=path, tofile=path))
-        preview = redact.redact_text(diff[:2400], entropy=True)[0]
+        # Redact the full diff so shortening it cannot split a secret.
+        preview = redact.redact_text(diff, entropy=True)[0][:2400]
         deadline = self.host.scope.pending[path][2]
         db.insert_row("guard_mcp_reviews", {"id": approval_id, "session_id": self.host.session.id,
                       "path": path, "preview": preview, "key_hash": self.operator_hash,
@@ -249,13 +250,22 @@ def serve(operator_hash, mode, *, workspace=None, read_paths=(), write_paths=(),
                     if not isinstance(message, dict) or "id" not in message:
                         continue
                     method = message.get("method")
-                    params = message.get("params") or {}
                     reply = {"jsonrpc": "2.0", "id": message["id"]}
+                    params = message.get("params")
+                    if params is None:
+                        params = {}
+                    if not isinstance(params, dict):
+                        reply["error"] = {"code": -32602, "message": "Expected an object for params"}
+                        print(json.dumps(reply), flush=True)
+                        continue
                     if method == "initialize":
                         requested = params.get("protocolVersion")
                         initialized = True
                         reply["result"] = {
-                            "protocolVersion": requested if requested in SUPPORTED_VERSIONS else "2025-11-25",
+                            "protocolVersion": (
+                                requested if isinstance(requested, str) and requested in SUPPORTED_VERSIONS
+                                else "2025-11-25"
+                            ),
                             "capabilities": {"tools": {}},
                             "serverInfo": {"name": "shadowrun-intent", "version": "0.2"},
                         }

@@ -91,7 +91,7 @@ The demo gateway exposes `read_file`, `write_file`, and `run_login_test` for the
 
 ### Task-scoped HTTP proxy
 
-Use the HTTP gateway if your app creates tasks and forwards tool calls itself. The trusted host opens a task at `POST /api/v1/guard/task-sessions` and gets a task token. It passes the token in `X-Task-Token` when forwarding calls to `POST /api/v1/guard/task-sessions/{task_id}/call`. Set an absolute path for `SHADOWRUN_TASK_WORKSPACE` and generate a strong operator key using the command above. See the [HTTP setup](https://github.com/harsshadmax/ai-guard-3.0/blob/6a8ead28f4e3f28889dc131ee5a53a0ae7e160ea/README.md#task-scoped-http-proxy) for workspace configuration and operator authentication.
+Use the HTTP gateway if your app creates tasks and forwards tool calls itself. The trusted host opens a task at `POST /api/v1/guard/task-sessions` and gets a task token. It passes the token in `X-Task-Token` when forwarding calls to `POST /api/v1/guard/task-sessions/{task_id}/call`. For filenames with spaces, put the exact path in backticks, as in ``Inspect `login flow.py` ``. Set an absolute path for `SHADOWRUN_TASK_WORKSPACE` and generate a strong operator key using the command above. See the [HTTP setup](https://github.com/harsshadmax/ai-guard-3.0/blob/6a8ead28f4e3f28889dc131ee5a53a0ae7e160ea/README.md#task-scoped-http-proxy) for workspace configuration and operator authentication.
 
 ## What we measured
 
@@ -107,7 +107,7 @@ The revised guard held three simulated attacks for approval and let one through.
 
 ## Run the checks
 
-Our local run recorded **216 tests passed and 6 skipped** across the guard, API, and dashboard suites. CI checks the gateway code, runs the tests, and reports both simulation targets and p95 decision latency on Windows and Linux.
+Our local run recorded **218 tests passed and 6 skipped** across the guard, API, and dashboard suites. CI checks the gateway code, runs the tests, and reports both simulation targets and p95 decision latency on Windows and Linux.
 
 ```bash
 python -m pip install -e ".[dev]"

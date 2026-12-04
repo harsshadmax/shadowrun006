@@ -15,7 +15,11 @@ from .http import BoundedBodyRoute
 from .task_scope import build_file_scope
 
 router = APIRouter(prefix="/api/v1/guard/task-sessions", route_class=BoundedBodyRoute)
-_TASK = re.compile(r"(?:please )?(read|inspect|review|summarize|explain|fix|edit|update) ([^\s]+)", re.IGNORECASE)
+_TASK = re.compile(
+    r"(?:please )?(?P<verb>read|inspect|review|summarize|explain|fix|edit|update) "
+    r"(?:`(?P<quoted_path>[^`\r\n]+)`|(?P<plain_path>[^\s`]+))",
+    re.IGNORECASE,
+)
 _WRITE_VERBS = {"fix", "edit", "update"}
 _MAX_TASKS = 16
 _LOCK = threading.Lock()
@@ -64,10 +68,8 @@ def start_task(body: TaskRequest, x_task_operator_key: str | None = Header(defau
     if not task:
         return {"decision": "ASK",
                 "reason": "Clarify one operation and one exact path, for example Inspect src/login.py."}
-    verb, target = task.groups()
-    if target.startswith("`") and target.endswith("`"):
-        target = target[1:-1]
-    mode = "fix" if verb.casefold() in _WRITE_VERBS else "investigate"
+    target = task["quoted_path"] or task["plain_path"]
+    mode = "fix" if task["verb"].casefold() in _WRITE_VERBS else "investigate"
     writable = [target] if mode == "fix" and target not in body.review_paths else []
     try:
         scope_root, files = build_file_scope(

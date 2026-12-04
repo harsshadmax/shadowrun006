@@ -138,6 +138,29 @@ def test_http_task_requires_an_absolute_root_and_operator_key(client, monkeypatc
     assert response.status_code == status
 
 
+def test_http_task_supports_one_quoted_path_with_spaces(client, monkeypatch, tmp_path):
+    key = "test-only-task-operator-secret-0000000"
+    monkeypatch.setenv("SHADOWRUN_TASK_OPERATOR_SHA256", hashlib.sha256(key.encode()).hexdigest())
+    monkeypatch.setenv("SHADOWRUN_TASK_WORKSPACE", str(tmp_path))
+    (tmp_path / ".git").mkdir()
+    filename = "login flow.py"
+    (tmp_path / filename).write_bytes(b"pass\n")
+    operator = {"X-Task-Operator-Key": key}
+    url = "/api/v1/guard/task-sessions"
+    for ambiguous in ("Inspect login flow.py", "Inspect `login flow.py` and notes.txt"):
+        assert client.post(url, headers=operator, json={"task": ambiguous}).json()["decision"] == "ASK"
+    task = client.post(url, headers=operator, json={"task": f"Inspect `{filename}`"}).json()
+    assert task["scope"] == {"read": [filename], "write": [], "review": []}
+    task_url = f"{url}/{task['task_id']}"
+    try:
+        tool = {"tool": "read_file", "args": {"path": filename}}
+        result = client.post(task_url + "/call", headers={"X-Task-Token": task["task_token"]}, json=tool).json()
+        assert result["decision"] == "ALLOW"
+        assert result["result"]["content"] == "pass\n"
+    finally:
+        assert client.delete(task_url, headers=operator).json()["closed"]
+
+
 def test_mutating_routes_need_the_token_and_limit_size(client):
     assert client.post("/api/v1/guard/session", json={}).status_code == 401
     assert client.post("/api/v1/guard/call", json={"session_id": "x", "tool": "y"}).status_code == 401

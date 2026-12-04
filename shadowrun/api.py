@@ -49,7 +49,8 @@ async def lifespan(app):
     yield
 
 
-app = FastAPI(title="Shadow-Run", lifespan=lifespan)
+# Keep decision records in Shadow-Run's audit trail rather than OpenTelemetry request logs.
+app = FastAPI(title="Shadow-Run", lifespan=lifespan, telemetry={"logs": False})
 
 
 def _err(code: str, message: str, status: int, request: Request):

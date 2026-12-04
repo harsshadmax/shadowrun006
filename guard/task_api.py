@@ -41,12 +41,12 @@ def _digest(value: str) -> str:
 
 def _operator(key: str | None) -> tuple[Path, str]:
     expected = os.environ.get("SHADOWRUN_TASK_OPERATOR_SHA256", "")
-    root = os.environ.get("SHADOWRUN_TASK_WORKSPACE", "")
-    if not root or not re.fullmatch(r"[a-f0-9]{64}", expected):
+    root = Path(os.environ.get("SHADOWRUN_TASK_WORKSPACE", ""))
+    if not root.is_absolute() or not re.fullmatch(r"[a-f0-9]{64}", expected):
         raise HTTPException(503, "Task-scoped HTTP mode is disabled.")
-    if not key or len(key) > 256 or not hmac.compare_digest(_digest(key), expected):
+    if key is None or not 32 <= len(key) <= 256 or not hmac.compare_digest(_digest(key), expected):
         raise HTTPException(401, "A trusted task operator is required.")
-    return Path(root), expected
+    return root, expected
 
 
 def _expire_sessions() -> None:

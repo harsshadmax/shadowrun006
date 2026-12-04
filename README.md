@@ -37,6 +37,8 @@ Open [Intent Firewall](http://127.0.0.1:8000/guard/intent-demo).
 3. Click **Run login fix** again, then **Approve**. The scripted demo applies the edit.
 4. Click **Verify audit chain** to check the decision history.
 
+To see the original problem statement in action, open the local [hidden-instruction demo](http://127.0.0.1:8000/guard/demo?scenario=hidden-text). It shows why a request to summarize a document should never authorize an unrelated tool action. The demo uses simulated data and tools.
+
 ## How it works
 
 The trusted host sets the task’s allowed files and operations. For every call it receives, Shadow-Run checks both the security policy and the task scope. In the example above, fixing the login file is in scope, changing the shared file needs review, and opening an unrelated file is blocked.
@@ -89,7 +91,7 @@ The demo gateway exposes `read_file`, `write_file`, and `run_login_test` for the
 
 ### Task-scoped HTTP proxy
 
-Use the HTTP gateway if your app creates tasks and forwards tool calls itself. The trusted host opens a task at `POST /api/v1/guard/task-sessions` and gets a task token. It passes the token in `X-Task-Token` when forwarding calls to `POST /api/v1/guard/task-sessions/{task_id}/call`. See the [HTTP setup](https://github.com/harsshadmax/ai-guard-3.0/blob/6a8ead28f4e3f28889dc131ee5a53a0ae7e160ea/README.md#task-scoped-http-proxy) for workspace configuration and operator authentication.
+Use the HTTP gateway if your app creates tasks and forwards tool calls itself. The trusted host opens a task at `POST /api/v1/guard/task-sessions` and gets a task token. It passes the token in `X-Task-Token` when forwarding calls to `POST /api/v1/guard/task-sessions/{task_id}/call`. Set an absolute path for `SHADOWRUN_TASK_WORKSPACE` and generate a strong operator key using the command above. See the [HTTP setup](https://github.com/harsshadmax/ai-guard-3.0/blob/6a8ead28f4e3f28889dc131ee5a53a0ae7e160ea/README.md#task-scoped-http-proxy) for workspace configuration and operator authentication.
 
 ## What we measured
 
@@ -105,12 +107,15 @@ The revised guard held three simulated attacks for approval and let one through.
 
 ## Run the checks
 
-Our local run recorded **213 tests passed and 6 skipped** across the guard, API, and dashboard suites. Policy lint passed. CI runs the tests and checks the simulation targets on Windows and Linux. The replay also records p95 decision latency.
+Our local run recorded **216 tests passed and 6 skipped** across the guard, API, and dashboard suites. CI checks the gateway code, runs the tests, and reports both simulation targets and p95 decision latency on Windows and Linux.
 
 ```bash
+python -m pip install -e ".[dev]"
+python -m ruff check guard/http.py guard/mcp_intent.py guard/task_api.py guard/task_scope.py
 python -m pytest -q tests/guard tests/test_api.py tests/test_dashboard.py
 python -m guard.cli policy lint
 python -m eval_guard.run_heldout --output-dir ./local-heldout-results
+python scripts/check_guard_replay.py ./local-heldout-results/heldout.json
 python -m guard.cli verify-audit
 ```
 

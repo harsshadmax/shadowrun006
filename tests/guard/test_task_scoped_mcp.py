@@ -9,7 +9,8 @@ import sys
 from fastapi.testclient import TestClient
 import pytest
 
-from guard.mcp_intent import FIXED, LOGIN, SHARED_FILE, Gateway, _file_scope, record_review, review_details
+from guard.mcp_intent import FIXED, LOGIN, SHARED_FILE, Gateway, record_review, review_details
+from guard.task_scope import build_file_scope
 from shadowrun import api, audit, config
 
 HEADERS = {"X-Demo-Token": "fixture-demo-token"}
@@ -24,7 +25,7 @@ def test_repository_scope(gw, tmp_path, resolution):
     (repo / ".git").mkdir()
     for filename in ("feature.py", "shared.py", "outside.py"):
         (repo / filename).write_text("VALUE = 1\n", encoding="utf-8")
-    root, files = _file_scope(repo, "fix", ["feature.py", "shared.py"], ["feature.py"], ["shared.py"])
+    root, files = build_file_scope(repo, "fix", ["feature.py", "shared.py"], ["feature.py"], ["shared.py"])
     gate = Gateway(root, "fix", hashlib.sha256(OPERATOR_KEY.encode()).hexdigest(), files)
 
     def call(name, **args):
@@ -62,7 +63,7 @@ def test_repository_scope_rejects_metadata_and_hard_links(tmp_path):
     os.link(tmp_path / "source.py", tmp_path / "linked.py")
     for filename in (".git/config", "linked.py", "../source.py", "source.py:stream"):
         with pytest.raises(ValueError, match="Invalid scope path"):
-            _file_scope(tmp_path, "fix", [filename], [], [])
+            build_file_scope(tmp_path, "fix", [filename], [], [])
 
 
 @pytest.mark.parametrize("choice", ["approved", "denied"])

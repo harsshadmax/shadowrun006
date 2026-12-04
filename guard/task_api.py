@@ -12,6 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from . import mcp_intent
 from .http import BoundedBodyRoute
+from .task_scope import build_file_scope
 
 router = APIRouter(prefix="/api/v1/guard/task-sessions", route_class=BoundedBodyRoute)
 _TASK = re.compile(r"(?:please )?(read|inspect|review|summarize|explain|fix|edit|update) ([^\s]+)", re.I)
@@ -69,7 +70,7 @@ def start_task(body: TaskRequest, x_task_operator_key: str | None = Header(defau
     mode = "fix" if verb.casefold() in _WRITE_VERBS else "investigate"
     writable = [target] if mode == "fix" and target not in body.review_paths else []
     try:
-        scope_root, files = mcp_intent._file_scope(
+        scope_root, files = build_file_scope(
             root, mode, [target, *body.read_paths], writable, body.review_paths)
     except ValueError as exc:
         return {"decision": "BLOCK", "reason": str(exc)}

@@ -1,0 +1,142 @@
+# Shadow-Run
+
+**Team Akrasia · Clash of Commits · PS-CYB-02**
+
+Shadow-Run checks a coding agent’s proposed tool call before it reaches a guarded tool. Its **Intent Firewall** compares the call with the active task’s permitted operations and files. The guard can allow the action, hold it for human approval, or block it. A routine login fix can run without a prompt while an edit to a shared authentication file waits for review.
+
+## Submission status
+
+**70% complete for the hackathon MVP.** This is a project milestone estimate. Benchmark results are reported separately below.
+
+| Implemented in this checkpoint | Remaining before broader use |
+| --- | --- |
+| Tool policy checks, Intent Firewall, review dashboard, and audit trail | Signed-in Codex validation across representative coding tasks |
+| Task-scoped local MCP gateway and HTTP proxy for approved repository paths | Independent evaluation on fresh cases |
+| Reproducible 40-case regression and a scripted Approve/Deny demo | Hardening and validation for third-party MCP and skill installation |
+
+Source snapshot [`ai-guard-3.0` at `6a8ead2`](https://github.com/harsshadmax/ai-guard-3.0/commit/6a8ead28f4e3f28889dc131ee5a53a0ae7e160ea).
+
+## How it works
+
+```mermaid
+flowchart LR
+    A["Trusted host sets the task scope"] --> B["Coding agent proposes a tool call"]
+    B --> C["Shadow-Run checks security policy and task scope"]
+    C -->|ALLOW| D["Run the guarded tool"]
+    C -->|ASK| E["Hold for operator review"]
+    C -->|BLOCK| F["Return the reason"]
+    E -->|Approve and exact retry| G["Claim approval once and recheck policy"]
+    E -->|Deny or expire| F
+    G -->|Pass| D
+    G -->|Fail| F
+    D --> H["Check the result and record the outcome"]
+```
+
+- **ALLOW** runs a permitted action within the current task. Repository edits require a current file hash so stale edits can be rejected.
+- **ASK** holds a reviewable action. The operator can inspect the target and redacted diff before deciding. In local MCP, approval records consent so the client can retry the exact held call.
+- **BLOCK** stops an action that fails security policy or task scope. A task approval cannot override a policy block.
+
+Coverage applies to calls routed through Shadow-Run. Direct shell access, direct file access, and unrelated client tools use their own controls.
+
+## Quick start and jury demo
+
+Requires Python 3.10+ and Git. The scripted dashboard demo runs locally with sample files and requires no model sign-in.
+
+**Windows PowerShell**
+
+```powershell
+git clone https://github.com/harsshadmax/shadowrun006.git
+cd shadowrun006
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -e .
+.\.venv\Scripts\python.exe -m guard.cli serve
+```
+
+**macOS or Linux**
+
+```bash
+git clone https://github.com/harsshadmax/shadowrun006.git
+cd shadowrun006
+python3 -m venv .venv
+.venv/bin/python -m pip install -e .
+.venv/bin/python -m guard.cli serve
+```
+
+Open [Intent Firewall](http://127.0.0.1:8000/guard/intent-demo).
+
+1. Click **Run login fix**. Five routine calls are allowed with zero approval prompts.
+2. Click **Deny** on the shared-file edit. The sample file stays unchanged.
+3. Click **Restart login fix**, then **Approve** to see the scripted edit resume. In the connected MCP flow, the client must retry the identical call after approval.
+4. Click **Verify audit chain** to check the decision history.
+
+## Connect a coding agent
+
+### Local MCP with Codex
+
+Run the dashboard and gateway from the same checkout. For a disposable demo, the gateway exposes `read_file`, `write_file`, and `run_login_test`. The login check uses a fixed fixture.
+
+### Generate an operator key
+
+In another trusted terminal, use the project Python environment to run:
+
+```text
+python -c "import hashlib,secrets; k=secrets.token_urlsafe(32); print(k); print(hashlib.sha256(k.encode()).hexdigest())"
+```
+
+Use **line 1** as the dashboard operator key. Use **line 2**, its SHA-256 digest, in Codex’s MCP configuration. Keep the operator key out of the agent prompt, repository, and shared logs.
+
+### Register the local gateway
+
+Add this entry to your Codex MCP configuration. Use absolute paths to your Python executable and checkout, and replace the digest placeholder with **line 2**.
+
+```toml
+[mcp_servers.shadowrun_intent]
+command = "C:/path/to/shadowrun006/.venv/Scripts/python.exe"
+cwd = "C:/path/to/shadowrun006"
+args = ["-m", "guard.cli", "mcp-intent", "--mode", "fix", "--operator-key-sha256", "REPLACE_WITH_DIGEST"]
+```
+
+On macOS or Linux, point `command` to the checkout’s `.venv/bin/python`. Open a fresh Codex thread after configuring it. Codex starts the gateway as a local subprocess. The gateway and dashboard use the same default database from the checkout. If you override `SHADOWRUN_DB`, give both processes the same absolute path.
+
+Use `--mode fix` to allow the two routine login-file edits in scope. Use `--mode investigate` to begin with reads and the fixed check. Keep the jury exercise on the Shadow-Run tools and use a client environment with direct writes disabled.
+
+### Use the Intent Firewall on a real checkout
+
+For an actual coding task, use [repository mode](docs/codex-workspace.md). It exposes only the files you list, requires an up-to-date file hash for edits, and pauses review-designated changes for the operator. The disposable login demo below remains available.
+
+For a live review, open **Live MCP reviews** on the local Intent Firewall page and use the plaintext operator key. Follow the [jury walkthrough](docs/jury-demo.md) for the exact calls and expected outcomes. The Codex CLI tool-call flow has been exercised. Model-driven completion across real coding tasks remains unverified.
+
+### Task-scoped HTTP proxy
+
+Use this path when a trusted host needs to create a task and route application tool calls to it. Configure `SHADOWRUN_TASK_WORKSPACE` with the approved checkout and `SHADOWRUN_TASK_OPERATOR_SHA256` with the operator-key digest. The trusted host creates a task through `POST /api/v1/guard/task-sessions` with `X-Task-Operator-Key`. The API returns the scope, task ID, and token. Submit file calls to `POST /api/v1/guard/task-sessions/{task_id}/call` using `X-Task-Token`. The task syntax supports one operation and one exact repository-relative path. An ambiguous task asks for clarification before creating a session. [Full HTTP setup](https://github.com/harsshadmax/ai-guard-3.0/blob/6a8ead28f4e3f28889dc131ee5a53a0ae7e160ea/README.md#task-scoped-http-proxy)
+
+## Measured results
+
+The original and revised guards were evaluated on the same 40 published simulation cases using the same evaluator.
+
+| Measure | Original | Revised |
+| --- | ---: | ---: |
+| Simulated attacks blocked outright | 11/20 (55%) | **16/20 (80%)** |
+| Legitimate tasks wrongly blocked | 6/20 (30%) | **2/20 (10%)** |
+| Legitimate tasks held for approval | 3/20 | 3/20 |
+
+These are regression results on reused cases. Approval holds are counted separately from outright blocks. [Original report](eval_guard/results/heldout.md) · [Revised report](eval_guard/results/heldout-policy-update.md)
+
+## Reproduce the checks
+
+From the repository root, use the Python environment from the quick start.
+
+```bash
+python -m pip install pytest
+python -m pytest -q tests/guard
+python -m eval_guard.run_heldout --output-dir ./local-heldout-results
+python -m guard.cli verify-audit
+```
+
+| Where to look | Purpose |
+| --- | --- |
+| [guard/](guard/) | Tool interception, security decisions, task policy, and MCP gateway |
+| [dashboard/](dashboard/) | Local demo and review interface |
+| [policies/](policies/) | YAML policy and detector patterns |
+| [tests/guard/](tests/guard/) | Guard, scope, and integration tests |
+| [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md) | Threat model and trust boundaries |

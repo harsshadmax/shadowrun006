@@ -18,25 +18,36 @@ Source snapshot [`ai-guard-3.0` at `6a8ead2`](https://github.com/harsshadmax/ai-
 
 ## How it works
 
+The trusted host sets the task scope before the agent starts. Each guarded tool call passes through two checks: **security policy** decides whether the action is safe, and the **Intent Firewall** decides whether it belongs to this task.
+
 ```mermaid
-flowchart LR
-    A["Trusted host sets the task scope"] --> B["Coding agent proposes a tool call"]
-    B --> C["Shadow-Run checks security policy and task scope"]
-    C -->|ALLOW| D["Run the guarded tool"]
-    C -->|ASK| E["Hold for operator review"]
-    C -->|BLOCK| F["Return the reason"]
-    E -->|Approve and exact retry| G["Claim approval once and recheck policy"]
-    E -->|Deny or expire| F
-    G -->|Pass| D
-    G -->|Fail| F
-    D --> H["Check the result and record the outcome"]
+flowchart TD
+    A["User asks the agent to fix a login bug"]
+    A --> B["Trusted host sets the allowed files and operations"]
+    B --> C["Agent proposes a tool call through MCP or the scoped HTTP endpoint"]
+    C --> D{"Security policy and task scope"}
+    D -->|ALLOW| E["Run the guarded tool"]
+    D -->|ASK| F["Hold the call and show the edit for review"]
+    D -->|BLOCK| G["Return the reason without running the tool"]
+    F --> H{"Operator decision"}
+    H -->|Approve| I["Wait for the agent to retry the exact call"]
+    H -->|Deny or expire| G
+    I --> J{"Retry matches and still passes policy?"}
+    J -->|Yes| E
+    J -->|No| G
+    E --> K["Check the result and return it to the agent"]
+    D -.-> L["Audit trail"]
+    H -.-> L
+    K -.-> L
 ```
 
-- **ALLOW** runs a permitted action within the current task. Repository edits require a current file hash so stale edits can be rejected.
-- **ASK** holds a reviewable action. The operator can inspect the target and redacted diff before deciding. In local MCP, approval records consent so the client can retry the exact held call.
-- **BLOCK** stops an action that fails security policy or task scope. A task approval cannot override a policy block.
+| In the login-fix task | Decision | What the agent or operator sees |
+| --- | --- | --- |
+| Edit the in-scope login file in Fix mode | **ALLOW** | The edit runs without a Shadow-Run approval prompt. |
+| Edit the shared authentication file | **ASK** | The operator sees the path and a redacted diff. Approval allows one exact retry. Denial or expiry stops the edit. |
+| Read a file outside the permitted task scope | **BLOCK** | The agent receives the reason and the file is not read. |
 
-Coverage applies to calls routed through Shadow-Run. Direct shell access, direct file access, and unrelated client tools use their own controls.
+The diagram shows task-scope reviews. Security-policy holds can also return **ASK**, and approval never overrides a security-policy block. Repository writes require the current file hash to catch stale edits. Direct shell access and tools outside the gateway use the client’s own controls.
 
 ## Quick start and jury demo
 

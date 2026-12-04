@@ -135,14 +135,26 @@ These are regression results on reused cases. Approval holds are counted separat
 
 ## Reproduce the checks
 
-The checkpoint passed **172 guard tests** locally. The published 40-case simulation replay reproduced the revised counts above. Use the Python environment from the quick start to rerun both checks.
+The guard, API, and dashboard test suites recorded **213 passed and 6 skipped** locally. Policy lint passed, and the 40-case replay reproduced the revised counts above. CI runs these checks on Linux and Windows and fails when either simulation target is missed.
 
 ```bash
 python -m pip install pytest
-python -m pytest -q tests/guard
+python -m pytest -q tests/guard tests/test_api.py tests/test_dashboard.py
+python -m guard.cli policy lint
 python -m eval_guard.run_heldout --output-dir ./local-heldout-results
 python -m guard.cli verify-audit
 ```
+
+### Evidence by evaluation category
+
+| Category | What to review |
+| --- | --- |
+| Code quality | [Shared tool decision in the gateway](guard/mcp_intent.py) serves MCP and HTTP. Each transport formats its own response. |
+| Security | [Threat model](docs/THREAT_MODEL.md), [bounded HTTP requests](guard/http.py), and [response security headers](shadowrun/api.py). |
+| Efficiency | The [HTTP path](guard/task_api.py) consumes the gateway's decision directly. The [replay runner](eval_guard/run_heldout.py) records p95 decision latency. |
+| Testing | [Linux and Windows CI](.github/workflows/ci.yml), [guard and HTTP integration tests](tests/guard/test_api_ui_mcp.py), and the [published 40-case replay](eval_guard/results/heldout-policy-update.md). |
+| Accessibility | The [dashboard](dashboard/templates/base.html) provides a keyboard skip link. The [Intent Firewall demo](dashboard/templates/guard_intent_demo.html) announces results and manages focus after review. |
+| Problem statement alignment | The [workflow](#how-it-works) shows pre-execution interception, and the [jury demo](#quick-start-and-jury-demo) demonstrates Allow, Ask, Block, and the audit trail. |
 
 | Where to look | Purpose |
 | --- | --- |

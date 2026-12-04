@@ -197,10 +197,13 @@
         approve.disabled = deny.disabled = false;
         start.disabled = Boolean(runId);
         $("#intent-results").hidden = false;
+        if (document.activeElement === document.body || document.activeElement === start) {
+          $("#intent-result-heading").focus();
+        }
       }, showIntentError);
     });
 
-    function sendReview(decision) {
+    function sendReview(decision, trigger) {
       if (!runId) return;
       approve.disabled = deny.disabled = true;
       error.hidden = true;
@@ -212,10 +215,15 @@
         state.textContent = message + (r.audit ? " Audit verified." : " Audit verification failed.");
         review.hidden = true;
         start.disabled = false;
-      }, function (e) { review.hidden = true; showIntentError(e); });
+        if (document.activeElement === document.body || document.activeElement === trigger) start.focus();
+      }, function (e) {
+        review.hidden = true;
+        showIntentError(e);
+        if (document.activeElement === document.body || document.activeElement === trigger) start.focus();
+      });
     }
-    approve.addEventListener("click", function () { sendReview("approve"); });
-    deny.addEventListener("click", function () { sendReview("deny"); });
+    approve.addEventListener("click", function () { sendReview("approve", approve); });
+    deny.addEventListener("click", function () { sendReview("deny", deny); });
   }
   var mcpForm = $("#mcp-intent-form");
   if (mcpForm) {

@@ -119,10 +119,14 @@ class Gateway:
 
     @staticmethod
     def _response(decision, reason, **details):
-        data = {"decision": decision, "reason": reason, **details}
-        return {"content": [{"type": "text", "text": json.dumps(data)}], "isError": decision != "ALLOW"}
+        return {"decision": decision, "reason": reason, **details}
 
     def call(self, name, args):
+        result = self.decide(name, args)
+        return {"content": [{"type": "text", "text": json.dumps(result)}], "isError": result["decision"] != "ALLOW"}
+
+    def decide(self, name, args):
+        """Evaluate a call for either transport without serializing its verdict."""
         expected = self.tool_args.get(name) if isinstance(name, str) else None
         if expected is None or not isinstance(args, dict) or args.keys() != set(expected):
             return self._response("BLOCK", "Unsupported tool or arguments.")

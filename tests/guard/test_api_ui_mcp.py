@@ -115,6 +115,33 @@ def test_mutating_routes_need_the_token_and_limit_size(client):
     assert client.post("/api/v1/guard/call", headers=H, json={"session_id": "ses_none", "tool": "read_file"}).status_code == 404
 
 
+@pytest.mark.parametrize("url", ["/api/v1/guard/call", "/api/v1/guard/task-sessions"])
+def test_guard_limits_body_before_json_parsing(client, url):
+    from guard.http import MAX_BODY
+
+    headers = {**H, "Content-Type": "application/json"}
+    for kwargs in (
+        {"headers": {**headers, "Content-Length": str(MAX_BODY + 1)}, "content": b"{"},
+        {"headers": headers, "content": iter((b" " * MAX_BODY, b"{"))},
+    ):
+        assert client.post(url, **kwargs).status_code == 413
+    assert client.post(url, headers={**headers, "Content-Length": "invalid"}, content=b"{}").status_code == 400
+
+
+def test_dashboard_and_api_responses_are_not_cacheable(client):
+    page = client.get("/guard/intent-demo")
+    assert page.headers["cache-control"] == "no-store"
+    assert page.headers["x-frame-options"] == "DENY"
+    assert page.headers["referrer-policy"] == "no-referrer"
+    assert page.headers["x-content-type-options"] == "nosniff"
+    assert 'href="#main-content"' in page.text
+    assert '<main id="main-content" tabindex="-1">' in page.text
+    denied = client.post("/api/v1/guard/task-sessions", json={})
+    assert denied.status_code == 422
+    assert denied.headers["cache-control"] == "no-store"
+    assert "x-request-id" in denied.headers
+
+
 def test_intent_dashboard_approve_and_deny(client):
     base = "/api/v1/guard/intent-demo"
     page = client.get("/guard/intent-demo")

@@ -1,7 +1,6 @@
 """HTTP entry point for operator-authorized tasks and intercepted file calls."""
 import hashlib
 import hmac
-import json
 import os
 from pathlib import Path
 import re
@@ -12,8 +11,9 @@ from fastapi import APIRouter, Header, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
 from . import mcp_intent
+from .http import BoundedBodyRoute
 
-router = APIRouter(prefix="/api/v1/guard/task-sessions")
+router = APIRouter(prefix="/api/v1/guard/task-sessions", route_class=BoundedBodyRoute)
 _TASK = re.compile(r"(?:please )?(read|inspect|review|summarize|explain|fix|edit|update) ([^\s]+)", re.I)
 _WRITE_VERBS = {"fix", "edit", "update"}
 _MAX_TASKS = 16
@@ -94,8 +94,7 @@ def intercept(task_id: str, body: ToolRequest, x_task_token: str | None = Header
             active[0], _digest(x_task_token)
         ):
             return {"decision": "BLOCK", "reason": "Task is unavailable or task authorization is invalid."}
-        result = active[1].call(body.tool, body.args)
-        return json.loads(result["content"][0]["text"])
+        return active[1].decide(body.tool, body.args)
 
 
 @router.delete("/{task_id}")

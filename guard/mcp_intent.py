@@ -1,20 +1,28 @@
 """Task-scoped MCP stdio gateway for local fixtures and authorized repository files."""
-from contextlib import closing, nullcontext
-from difflib import unified_diff
 import hashlib
 import json
 import os
-from pathlib import Path
 import re
 import sys
-from tempfile import TemporaryDirectory
 import time
+from contextlib import closing, nullcontext
+from difflib import unified_diff
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import Literal, TypedDict, cast
 
 from shadowrun import audit, config, db
 
-from . import redact, workspace as worktree
-from .task_scope import FileScope, LOGIN_TEST, Mode, SHARED_FILE, TaskController, build_file_scope
+from . import redact
+from . import workspace as worktree
+from .task_scope import (
+    LOGIN_TEST,
+    SHARED_FILE,
+    FileScope,
+    Mode,
+    TaskController,
+    build_file_scope,
+)
 
 LOGIN = "src/login.py"
 BROKEN = "def login(username):\n    return False\n"

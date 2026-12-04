@@ -2,10 +2,10 @@
 import hashlib
 import hmac
 import os
-from pathlib import Path
 import re
 import secrets
 import threading
+from pathlib import Path
 
 from fastapi import APIRouter, Header, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
@@ -15,7 +15,7 @@ from .http import BoundedBodyRoute
 from .task_scope import build_file_scope
 
 router = APIRouter(prefix="/api/v1/guard/task-sessions", route_class=BoundedBodyRoute)
-_TASK = re.compile(r"(?:please )?(read|inspect|review|summarize|explain|fix|edit|update) ([^\s]+)", re.I)
+_TASK = re.compile(r"(?:please )?(read|inspect|review|summarize|explain|fix|edit|update) ([^\s]+)", re.IGNORECASE)
 _WRITE_VERBS = {"fix", "edit", "update"}
 _MAX_TASKS = 16
 _LOCK = threading.Lock()

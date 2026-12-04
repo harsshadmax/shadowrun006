@@ -8,7 +8,8 @@ from typing import Literal
 
 from shadowrun import audit
 
-from . import engine, provenance, workspace as worktree
+from . import engine, provenance
+from . import workspace as worktree
 from .detectors.pathrisk import resolve
 from .models import ToolCall, new_id
 

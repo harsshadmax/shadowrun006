@@ -2,19 +2,20 @@
 import hashlib
 import hmac
 import os
-from pathlib import Path
 import re
 import secrets
 import threading
+from pathlib import Path
 
 from fastapi import APIRouter, Header, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
 from . import mcp_intent
 from .http import BoundedBodyRoute
+from .task_scope import build_file_scope
 
 router = APIRouter(prefix="/api/v1/guard/task-sessions", route_class=BoundedBodyRoute)
-_TASK = re.compile(r"(?:please )?(read|inspect|review|summarize|explain|fix|edit|update) ([^\s]+)", re.I)
+_TASK = re.compile(r"(?:please )?(read|inspect|review|summarize|explain|fix|edit|update) ([^\s]+)", re.IGNORECASE)
 _WRITE_VERBS = {"fix", "edit", "update"}
 _MAX_TASKS = 16
 _LOCK = threading.Lock()
@@ -40,12 +41,12 @@ def _digest(value: str) -> str:
 
 def _operator(key: str | None) -> tuple[Path, str]:
     expected = os.environ.get("SHADOWRUN_TASK_OPERATOR_SHA256", "")
-    root = os.environ.get("SHADOWRUN_TASK_WORKSPACE", "")
-    if not root or not re.fullmatch(r"[a-f0-9]{64}", expected):
+    root = Path(os.environ.get("SHADOWRUN_TASK_WORKSPACE", ""))
+    if not root.is_absolute() or not re.fullmatch(r"[a-f0-9]{64}", expected):
         raise HTTPException(503, "Task-scoped HTTP mode is disabled.")
-    if not key or len(key) > 256 or not hmac.compare_digest(_digest(key), expected):
+    if key is None or not 32 <= len(key) <= 256 or not hmac.compare_digest(_digest(key), expected):
         raise HTTPException(401, "A trusted task operator is required.")
-    return Path(root), expected
+    return root, expected
 
 
 def _expire_sessions() -> None:
@@ -69,7 +70,7 @@ def start_task(body: TaskRequest, x_task_operator_key: str | None = Header(defau
     mode = "fix" if verb.casefold() in _WRITE_VERBS else "investigate"
     writable = [target] if mode == "fix" and target not in body.review_paths else []
     try:
-        scope_root, files = mcp_intent._file_scope(
+        scope_root, files = build_file_scope(
             root, mode, [target, *body.read_paths], writable, body.review_paths)
     except ValueError as exc:
         return {"decision": "BLOCK", "reason": str(exc)}

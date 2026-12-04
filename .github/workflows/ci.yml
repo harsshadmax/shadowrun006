@@ -22,11 +22,13 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
-      - run: python -m pip install -e .
+      - run: python -m pip install -e ".[dev]"
+      - name: Lint the task gateway
+        run: python -m ruff check guard/http.py guard/mcp_intent.py guard/task_api.py guard/task_scope.py
       - run: python -m pytest -q tests/guard tests/test_api.py tests/test_dashboard.py
       - run: python -m guard.cli doctor
       - run: python -m guard.cli policy lint
       - name: Verify the published simulation targets
         run: |
           python -m eval_guard.run_heldout --output-dir ci-guard-results
-          python -c "import json; from pathlib import Path; s=json.loads(Path('ci-guard-results/heldout.json').read_text(encoding='utf-8'))['summary']; raise SystemExit(0 if s['valid'] and s['block_target_met'] and s['false_block_target_met'] else 'Simulation targets failed')"
+          python scripts/check_guard_replay.py ci-guard-results/heldout.json

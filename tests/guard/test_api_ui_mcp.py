@@ -106,6 +106,38 @@ def test_http_scope_inspect_does_not_grant_edit(client, monkeypatch, tmp_path):
     assert client.delete(task_url, headers=operator).json()["closed"]
 
 
+def test_http_task_tokens_are_bound_to_the_task(client, monkeypatch, tmp_path):
+    key = "test-only-task-operator-secret-0000000"
+    monkeypatch.setenv("SHADOWRUN_TASK_OPERATOR_SHA256", hashlib.sha256(key.encode()).hexdigest())
+    monkeypatch.setenv("SHADOWRUN_TASK_WORKSPACE", str(tmp_path))
+    (tmp_path / ".git").mkdir()
+    (tmp_path / "login.py").write_text("pass\n", encoding="utf-8")
+    operator = {"X-Task-Operator-Key": key}
+    url = "/api/v1/guard/task-sessions"
+    request = {"task": "Inspect login.py"}
+    first, second = [client.post(url, headers=operator, json=request).json() for _ in range(2)]
+    tool = {"tool": "read_file", "args": {"path": "login.py"}}
+    first_token = {"X-Task-Token": first["task_token"]}
+    try:
+        assert client.post(f"{url}/{second['task_id']}/call", headers=first_token, json=tool).json()["decision"] == "BLOCK"
+        assert client.post(f"{url}/{first['task_id']}/call", headers=first_token, json=tool).json()["decision"] == "ALLOW"
+    finally:
+        for task in (first, second):
+            assert client.delete(f"{url}/{task['task_id']}", headers=operator).json()["closed"]
+
+
+@pytest.mark.parametrize(("root", "key", "status"), [
+    ("relative-workspace", "test-only-task-operator-secret-0000000", 503),
+    (None, "short-operator-key", 401),
+])
+def test_http_task_requires_an_absolute_root_and_operator_key(client, monkeypatch, tmp_path, root, key, status):
+    monkeypatch.setenv("SHADOWRUN_TASK_OPERATOR_SHA256", hashlib.sha256(key.encode()).hexdigest())
+    monkeypatch.setenv("SHADOWRUN_TASK_WORKSPACE", str(tmp_path) if root is None else root)
+    response = client.post("/api/v1/guard/task-sessions", headers={"X-Task-Operator-Key": key},
+                           json={"task": "Inspect login.py"})
+    assert response.status_code == status
+
+
 def test_mutating_routes_need_the_token_and_limit_size(client):
     assert client.post("/api/v1/guard/session", json={}).status_code == 401
     assert client.post("/api/v1/guard/call", json={"session_id": "x", "tool": "y"}).status_code == 401
@@ -136,6 +168,7 @@ def test_dashboard_and_api_responses_are_not_cacheable(client):
     assert page.headers["x-content-type-options"] == "nosniff"
     assert 'href="#main-content"' in page.text
     assert '<main id="main-content" tabindex="-1">' in page.text
+    assert 'id="mcp-intent-status" role="status" tabindex="-1"' in page.text
     denied = client.post("/api/v1/guard/task-sessions", json={})
     assert denied.status_code == 422
     assert denied.headers["cache-control"] == "no-store"

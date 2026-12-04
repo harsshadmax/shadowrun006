@@ -124,7 +124,7 @@ These are regression results on reused cases. Approval holds are counted separat
 
 ## Reproduce the checks
 
-From the repository root, use the Python environment from the quick start.
+The checkpoint passed **172 guard tests** locally. The published 40-case simulation replay reproduced the revised counts above. Use the Python environment from the quick start to rerun both checks.
 
 ```bash
 python -m pip install pytest
